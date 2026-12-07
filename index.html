@@ -34,6 +34,10 @@ button.alt{background:#fff;color:var(--accent);border:1px solid var(--accent)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7aa;outline-offset:1px}
 .bar{display:flex;gap:8px;align-items:center;margin:6px 0 10px}
 .bar input{flex:1}
+.rp{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:#fff;padding-left:12px}
+.rp:focus-within{outline:3px solid #7aa;outline-offset:1px}
+.rp span{font-weight:700;color:var(--mute)}
+.rp input{border:0 !important;outline:0 !important;font-size:1.35rem !important;font-weight:700;letter-spacing:.01em}
 ul{list-style:none;margin:0;padding:0}
 li{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
 li .t{flex:1;min-width:0}
@@ -63,7 +67,7 @@ li .del{background:none;color:var(--mute);padding:6px 8px;font-size:1.1rem}
     <label><input type="radio" name="jenis" value="keluar" checked><span>Pengeluaran</span></label>
     <label><input type="radio" name="jenis" value="masuk"><span>Pemasukan</span></label>
   </div>
-  <input type="number" id="nominal" inputmode="numeric" min="1" placeholder="Nominal (Rp)" required aria-label="Nominal">
+  <div class="rp"><span>Rp</span><input type="text" id="nominal" inputmode="numeric" autocomplete="off" placeholder="0" required aria-label="Nominal dalam rupiah"></div>
   <input type="text" id="kategori" list="kat" placeholder="Kategori (mis. Makan, Gaji)" required aria-label="Kategori">
   <datalist id="kat"><option value="Makan"><option value="Transport"><option value="Belanja"><option value="Tagihan"><option value="Gaji"><option value="Usaha"></datalist>
   <input type="text" id="catatan" placeholder="Catatan (opsional)" aria-label="Catatan">
@@ -128,12 +132,17 @@ function render(){
 }
 $('f').addEventListener('submit',e=>{
   e.preventDefault();
+  if(!+($('nominal').value.replace(/\D/g,''))){alert('Isi nominal lebih dari 0.');return}
   data.push({id:Date.now(),jenis:document.querySelector('input[name=jenis]:checked').value,
-    nominal:+$('nominal').value,kategori:$('kategori').value.trim(),catatan:$('catatan').value.trim(),tanggal:$('tanggal').value});
+    nominal:+($('nominal').value.replace(/\D/g,'')),kategori:$('kategori').value.trim(),catatan:$('catatan').value.trim(),tanggal:$('tanggal').value});
   save();
   $('nominal').value='';$('catatan').value='';
   const m=$('tanggal').value.slice(0,7);if($('bulan').value&&$('bulan').value!==m)$('bulan').value=m;
   render();$('nominal').focus();
+});
+$('nominal').addEventListener('input',e=>{
+  const d=e.target.value.replace(/\D/g,'').replace(/^0+/,'');
+  e.target.value=d?Number(d).toLocaleString('id-ID'):'';
 });
 $('bulan').addEventListener('change',render);
 $('semua').onclick=()=>{$('bulan').value='';render()};
