@@ -153,22 +153,24 @@ function w(s,size){let n=0;for(const c of s)n+=/[0-9]/.test(c)?.556:(c==='.'||c=
 function buildPDF(judul,sub,ringkasan,rows){
   const pages=[];let cur=null,y=0;
   const newPage=()=>{cur=[];pages.push(cur);y=800};
-  const T=(x,yy,s,size,bold,right)=>{s=pdfSafe(s);if(right)x=x-w(s,size);cur.push(`BT /${bold?'F2':'F1'} ${size} Tf ${x.toFixed(1)} ${yy} Td (${s}) Tj ET`)};
+  const COL={masuk:'0.10 0.48 0.31 rg',keluar:'0.70 0.25 0.18 rg'};
+  const T=(x,yy,s,size,bold,right,col)=>{s=pdfSafe(s);if(right)x=x-w(s,size);cur.push((col?COL[col]+' ':'')+`BT /${bold?'F2':'F1'} ${size} Tf ${x.toFixed(1)} ${yy} Td (${s}) Tj ET`+(col?' 0 g':''))};
   const L=(yy)=>cur.push(`0.8 g 40 ${yy} 515 0.6 re f 0 g`);
   newPage();
   T(40,y,judul,18,true);y-=20;
   T(40,y,sub,10,false);y-=22;
-  ringkasan.forEach(r=>{T(40,y,r[0],11,false);T(250,y,r[1],11,true,true);y-=16});
+  ringkasan.forEach(r=>{T(40,y,r[0],11,false);T(250,y,r[1],11,true,true,r[2]);y-=16});
   y-=8;
   const head=()=>{T(40,y,'Tanggal',9,true);T(105,y,'Kategori',9,true);T(205,y,'Catatan',9,true);T(555,y,'Jumlah',9,true,true);y-=6;L(y);y-=14};
   head();
   if(!rows.length){T(40,y,'Tidak ada catatan.',10,false)}
   rows.forEach(x=>{
     if(y<60){newPage();head()}
+    if(x.jenis==='keluar')cur.push(`0.99 0.93 0.91 rg 40 ${y-4} 515 15 re f 0 g`);
     T(40,y,tglID(x.tanggal),9.5,false);
     T(105,y,x.kategori.slice(0,22),9.5,false);
     T(205,y,(x.catatan||'-').slice(0,48),9.5,false);
-    T(555,y,(x.jenis==='masuk'?'+ ':'- ')+rp(x.nominal),9.5,true,true);
+    T(555,y,(x.jenis==='masuk'?'+ ':'- ')+rp(x.nominal),9.5,true,true,x.jenis);
     y-=16;
   });
   const total=pages.length;
@@ -197,7 +199,7 @@ $('pdf').onclick=()=>{
   const tin=rows.filter(x=>x.jenis==='masuk').reduce((a,x)=>a+x.nominal,0);
   const tout=rows.filter(x=>x.jenis==='keluar').reduce((a,x)=>a+x.nominal,0);
   const blob=buildPDF('Laporan Keuangan','Periode: '+periodeLabel()+'  |  Dicetak: '+tglID(today()),
-    [['Total pemasukan',rp(tin)],['Total pengeluaran',rp(tout)],['Saldo',rp(tin-tout)]],
+    [['Total pemasukan',rp(tin),'masuk'],['Total pengeluaran',rp(tout),'keluar'],['Saldo',rp(tin-tout),tin>=tout?'masuk':'keluar']],
     rows.slice().sort((a,b)=>a.tanggal.localeCompare(b.tanggal)||a.id-b.id));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
