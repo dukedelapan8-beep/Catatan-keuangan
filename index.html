@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5c45">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Catatan Keuangan</title>
+<style>
+:root{--ink:#1d2a24;--paper:#f5f6f2;--card:#fff;--line:#dfe3da;--in:#1e7a4f;--out:#b3402f;--accent:#1f5c45;--mute:#6b766f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:1.25rem;margin:4px 0 12px}
+.saldo{background:var(--accent);color:#fff;border-radius:14px;padding:16px}
+.saldo small{opacity:.8}
+.saldo .big{font-size:1.9rem;font-weight:700;letter-spacing:-.02em}
+.row2{display:flex;gap:12px;margin-top:10px}
+.row2 div{flex:1;background:rgba(255,255,255,.12);border-radius:10px;padding:8px 10px;font-size:.9rem}
+.row2 b{display:block;font-size:1.02rem}
+form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0;display:grid;gap:10px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg label{text-align:center;padding:10px;cursor:pointer;font-weight:600}
+.seg input{position:absolute;opacity:0}
+.seg input:checked+span{display:block}
+.seg label:has(input[value=masuk]:checked){background:var(--in);color:#fff}
+.seg label:has(input[value=keluar]:checked){background:var(--out);color:#fff}
+.seg label:has(input:focus-visible){outline:3px solid #7aa}
+input[type=text],input[type=number],input[type=date],input[type=month],select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+button{font:inherit;border:0;border-radius:10px;padding:12px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+button.alt{background:#fff;color:var(--accent);border:1px solid var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7aa;outline-offset:1px}
+.bar{display:flex;gap:8px;align-items:center;margin:6px 0 10px}
+.bar input{flex:1}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+li .t{flex:1;min-width:0}
+li .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li .t small{color:var(--mute)}
+.amt{font-weight:700;white-space:nowrap}
+.masuk{color:var(--in)}.keluar{color:var(--out)}
+li .del{background:none;color:var(--mute);padding:6px 8px;font-size:1.1rem}
+.empty{text-align:center;color:var(--mute);padding:24px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Catatan Keuangan</h1>
+
+<section class="saldo" aria-live="polite">
+  <small id="periode">Saldo</small>
+  <div class="big" id="saldo">Rp 0</div>
+  <div class="row2">
+    <div>Pemasukan<b id="tin">Rp 0</b></div>
+    <div>Pengeluaran<b id="tout">Rp 0</b></div>
+  </div>
+</section>
+
+<form id="f">
+  <div class="seg" role="radiogroup" aria-label="Jenis">
+    <label><input type="radio" name="jenis" value="keluar" checked><span>Pengeluaran</span></label>
+    <label><input type="radio" name="jenis" value="masuk"><span>Pemasukan</span></label>
+  </div>
+  <input type="number" id="nominal" inputmode="numeric" min="1" placeholder="Nominal (Rp)" required aria-label="Nominal">
+  <input type="text" id="kategori" list="kat" placeholder="Kategori (mis. Makan, Gaji)" required aria-label="Kategori">
+  <datalist id="kat"><option value="Makan"><option value="Transport"><option value="Belanja"><option value="Tagihan"><option value="Gaji"><option value="Usaha"></datalist>
+  <input type="text" id="catatan" placeholder="Catatan (opsional)" aria-label="Catatan">
+  <input type="date" id="tanggal" required aria-label="Tanggal">
+  <button type="submit">Simpan catatan</button>
+</form>
+
+<div class="bar">
+  <input type="month" id="bulan" aria-label="Bulan">
+  <button class="alt" id="semua" type="button">Semua</button>
+  <button id="pdf" type="button">Unduh PDF</button>
+</div>
+
+<ul id="list"></ul>
+</main>
+
+<script>
+const KEY='catatan-keuangan-v1';
+let data=[];
+try{data=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){data=[]}
+const $=id=>document.getElementById(id);
+const rp=n=>'Rp '+Math.round(n).toLocaleString('id-ID');
+const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
+const BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const tglID=s=>{const[y,m,d]=s.split('-');return d+'/'+m+'/'+y};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){alert('Penyimpanan gagal. Pastikan browser mengizinkan penyimpanan data.')}};
+
+$('tanggal').value=today();
+$('bulan').value=today().slice(0,7);
+
+function filtered(){
+  const b=$('bulan').value;
+  return data.filter(x=>!b||x.tanggal.startsWith(b)).sort((a,b)=>b.tanggal.localeCompare(a.tanggal)||b.id-a.id);
+}
+function periodeLabel(){
+  const b=$('bulan').value;
+  if(!b)return 'Semua waktu';
+  const[y,m]=b.split('-');return BLN[+m-1]+' '+y;
+}
+function render(){
+  const rows=filtered();
+  const tin=rows.filter(x=>x.jenis==='masuk').reduce((a,x)=>a+x.nominal,0);
+  const tout=rows.filter(x=>x.jenis==='keluar').reduce((a,x)=>a+x.nominal,0);
+  $('periode').textContent='Saldo · '+periodeLabel();
+  $('saldo').textContent=rp(tin-tout);
+  $('tin').textContent=rp(tin);
+  $('tout').textContent=rp(tout);
+  const ul=$('list');ul.innerHTML='';
+  if(!rows.length){ul.innerHTML='<div class="empty">Belum ada catatan di periode ini. Isi formulir di atas untuk mulai.</div>';return}
+  rows.forEach(x=>{
+    const li=document.createElement('li');
+    const t=document.createElement('div');t.className='t';
+    const b=document.createElement('b');b.textContent=x.kategori;
+    const s=document.createElement('small');s.textContent=tglID(x.tanggal)+(x.catatan?' · '+x.catatan:'');
+    t.append(b,s);
+    const a=document.createElement('div');a.className='amt '+x.jenis;
+    a.textContent=(x.jenis==='masuk'?'+ ':'- ')+rp(x.nominal);
+    const d=document.createElement('button');d.className='del';d.textContent='✕';d.setAttribute('aria-label','Hapus catatan');
+    d.onclick=()=>{if(confirm('Hapus catatan ini?')){data=data.filter(y=>y.id!==x.id);save();render()}};
+    li.append(t,a,d);ul.append(li);
+  });
+}
+$('f').addEventListener('submit',e=>{
+  e.preventDefault();
+  data.push({id:Date.now(),jenis:document.querySelector('input[name=jenis]:checked').value,
+    nominal:+$('nominal').value,kategori:$('kategori').value.trim(),catatan:$('catatan').value.trim(),tanggal:$('tanggal').value});
+  save();
+  $('nominal').value='';$('catatan').value='';
+  const m=$('tanggal').value.slice(0,7);if($('bulan').value&&$('bulan').value!==m)$('bulan').value=m;
+  render();$('nominal').focus();
+});
+$('bulan').addEventListener('change',render);
+$('semua').onclick=()=>{$('bulan').value='';render()};
+
+/* ---------- PDF (dibuat langsung di browser, tanpa library) ---------- */
+function pdfSafe(s){return String(s).replace(/[^\x20-\x7E]/g,'?').replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)')}
+function w(s,size){let n=0;for(const c of s)n+=/[0-9]/.test(c)?.556:(c==='.'||c===' '||c===','?.278:.6);return n*size}
+function buildPDF(judul,sub,ringkasan,rows){
+  const pages=[];let cur=null,y=0;
+  const newPage=()=>{cur=[];pages.push(cur);y=800};
+  const T=(x,yy,s,size,bold,right)=>{s=pdfSafe(s);if(right)x=x-w(s,size);cur.push(`BT /${bold?'F2':'F1'} ${size} Tf ${x.toFixed(1)} ${yy} Td (${s}) Tj ET`)};
+  const L=(yy)=>cur.push(`0.8 g 40 ${yy} 515 0.6 re f 0 g`);
+  newPage();
+  T(40,y,judul,18,true);y-=20;
+  T(40,y,sub,10,false);y-=22;
+  ringkasan.forEach(r=>{T(40,y,r[0],11,false);T(250,y,r[1],11,true,true);y-=16});
+  y-=8;
+  const head=()=>{T(40,y,'Tanggal',9,true);T(105,y,'Kategori',9,true);T(205,y,'Catatan',9,true);T(555,y,'Jumlah',9,true,true);y-=6;L(y);y-=14};
+  head();
+  if(!rows.length){T(40,y,'Tidak ada catatan.',10,false)}
+  rows.forEach(x=>{
+    if(y<60){newPage();head()}
+    T(40,y,tglID(x.tanggal),9.5,false);
+    T(105,y,x.kategori.slice(0,22),9.5,false);
+    T(205,y,(x.catatan||'-').slice(0,48),9.5,false);
+    T(555,y,(x.jenis==='masuk'?'+ ':'- ')+rp(x.nominal),9.5,true,true);
+    y-=16;
+  });
+  const total=pages.length;
+  pages.forEach((p,i)=>{cur=p;T(555,30,'Halaman '+(i+1)+' / '+total,8,false,true)});
+  const objs=[];
+  objs[1]='<< /Type /Catalog /Pages 2 0 R >>';
+  const kids=pages.map((_,i)=>`${5+i*2} 0 R`).join(' ');
+  objs[2]=`<< /Type /Pages /Kids [${kids}] /Count ${total} >>`;
+  objs[3]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  objs[4]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  pages.forEach((p,i)=>{
+    const s=p.join('\n');
+    objs[5+i*2]=`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6+i*2} 0 R >>`;
+    objs[6+i*2]=`<< /Length ${s.length} >>\nstream\n${s}\nendstream`;
+  });
+  let out='%PDF-1.4\n';const off=[];
+  for(let i=1;i<objs.length;i++){off[i]=out.length;out+=`${i} 0 obj\n${objs[i]}\nendobj\n`}
+  const xref=out.length;
+  out+=`xref\n0 ${objs.length}\n0000000000 65535 f \n`;
+  for(let i=1;i<objs.length;i++)out+=String(off[i]).padStart(10,'0')+' 00000 n \n';
+  out+=`trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return new Blob([out],{type:'application/pdf'});
+}
+$('pdf').onclick=()=>{
+  const rows=filtered();
+  const tin=rows.filter(x=>x.jenis==='masuk').reduce((a,x)=>a+x.nominal,0);
+  const tout=rows.filter(x=>x.jenis==='keluar').reduce((a,x)=>a+x.nominal,0);
+  const blob=buildPDF('Laporan Keuangan','Periode: '+periodeLabel()+'  |  Dicetak: '+tglID(today()),
+    [['Total pemasukan',rp(tin)],['Total pengeluaran',rp(tout)],['Saldo',rp(tin-tout)]],
+    rows.slice().sort((a,b)=>a.tanggal.localeCompare(b.tanggal)||a.id-b.id));
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='laporan-keuangan-'+($('bulan').value||'semua')+'.pdf';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+};
+
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
